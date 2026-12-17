@@ -9,7 +9,9 @@ import com.torrent.ratiobooster.engine.DownloadFilterConfig
 import com.torrent.ratiobooster.model.TorrentItem
 
 class AppPreferences(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("ratio_booster_prefs", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences = appContext.getSharedPreferences("ratio_booster_prefs", Context.MODE_PRIVATE)
+    private val secureCredentials = SecureCredentials(prefs)
     private val gson = Gson()
 
     var storageLimitGb: Double
@@ -56,12 +58,12 @@ class AppPreferences(context: Context) {
     }
 
     var trackerUid: String
-        get() = prefs.getString("tracker_uid", "") ?: ""
-        set(value) { prefs.edit().putString("tracker_uid", value).apply() }
+        get() = secureCredentials.get("tracker_uid")
+        set(value) { secureCredentials.put("tracker_uid", value) }
 
     var trackerPass: String
-        get() = prefs.getString("tracker_pass", "") ?: ""
-        set(value) { prefs.edit().putString("tracker_pass", value).apply() }
+        get() = secureCredentials.get("tracker_pass")
+        set(value) { secureCredentials.put("tracker_pass", value) }
 
     val cookieHeader: String
         get() {
@@ -143,10 +145,33 @@ class AppPreferences(context: Context) {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
 
+    /** App-specific storage needs no broad storage permission. */
+    val defaultDownloadDirectory: String
+        get() = java.io.File(
+            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: appContext.filesDir,
+            "ratiomax"
+        ).absolutePath
+
+    fun isAppSpecificDirectory(path: String): Boolean {
+        val candidate = runCatching { java.io.File(path).canonicalFile }.getOrNull() ?: return false
+        val roots = listOfNotNull(
+            appContext.getExternalFilesDir(null),
+            appContext.filesDir
+        ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+        return roots.any { candidate == it || candidate.path.startsWith(it.path + java.io.File.separator) }
+    }
+
     var downloadDirectory: String
-        get() = prefs.getString("download_directory", null)
-            ?: "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/ratiomax"
-        set(value) { prefs.edit().putString("download_directory", value).apply() }
+        get() {
+            val stored = prefs.getString("download_directory", null)
+            // Migrate away from public/all-files locations that required broad access.
+            return if (stored != null && isAppSpecificDirectory(stored)) stored
+            else defaultDownloadDirectory
+        }
+        set(value) {
+            val safe = if (isAppSpecificDirectory(value)) value else defaultDownloadDirectory
+            prefs.edit().putString("download_directory", safe).apply()
+        }
 
     fun migrateSimulatedTorrents() = synchronized(lock) {
         if (!prefs.getBoolean("native_engine_migrated", false)) {

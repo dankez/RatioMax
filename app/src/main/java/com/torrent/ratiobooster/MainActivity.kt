@@ -1,13 +1,7 @@
 package com.torrent.ratiobooster
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.Settings
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -37,7 +31,6 @@ class MainActivity : AppCompatActivity() {
     private val torrentListFragment = TorrentListFragment()
     private val settingsFragment = SettingsFragment()
     private val rssFragment = RssFragment()
-    private var askedForStorage = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,7 +90,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage(link.title)
             .setPositiveButton("Add") { _, _ ->
                 if (enqueueMagnet(this, value)) {
-                    if (hasStorageAccess()) ContextCompat.startForegroundService(this, Intent(this, TorrentService::class.java))
+                    ContextCompat.startForegroundService(this, Intent(this, TorrentService::class.java))
                     Toast.makeText(this, "Magnet added", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this, "Torrent already in list", Toast.LENGTH_SHORT).show()
@@ -109,37 +102,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (hasStorageAccess()) {
-            ContextCompat.startForegroundService(this, Intent(this, TorrentService::class.java))
-        } else if (!askedForStorage) {
-            askedForStorage = true
-            AlertDialog.Builder(this)
-                .setMessage("Allow storage access to download torrents to your chosen directory.")
-                .setPositiveButton("Allow") { _, _ ->
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.parse("package:$packageName")
-                        )
-                        startActivity(intent)
-                    } else {
-                        requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 1)
-                    }
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
-    }
-
-    private fun hasStorageAccess(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
-        else ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 1 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            ContextCompat.startForegroundService(this, Intent(this, TorrentService::class.java))
-        }
+        // Downloads use app-specific storage, so no broad storage permission is needed.
+        ContextCompat.startForegroundService(this, Intent(this, TorrentService::class.java))
     }
 
     private fun scheduleBackgroundWorker() {

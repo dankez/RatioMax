@@ -121,8 +121,8 @@ class SettingsFragment : Fragment() {
                 return@setOnClickListener
             }
             val directory = File(binding.etDownloadDirectory.text.toString().trim())
-            if (!directory.isAbsolute || !directory.canonicalPath.startsWith("/storage/")) {
-                Toast.makeText(requireContext(), "Choose a directory under device storage", Toast.LENGTH_LONG).show()
+            if (!directory.isAbsolute || !prefs.isAppSpecificDirectory(directory.canonicalPath)) {
+                Toast.makeText(requireContext(), "Downloads must stay in app-specific storage", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
 
