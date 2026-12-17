@@ -1,81 +1,78 @@
 package com.torrent.ratiobooster.ui
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import com.torrent.ratiobooster.data.AppPreferences
 import com.torrent.ratiobooster.databinding.FragmentDashboardBinding
-import com.torrent.ratiobooster.engine.TorrentEngineManager
+import com.torrent.ratiobooster.model.TorrentItem
 import com.torrent.ratiobooster.network.AndroidNetworkConstraintChecker
 import java.util.Locale
 
 class DashboardFragment : Fragment() {
-
     private var _binding: FragmentDashboardBinding? = null
     private val binding get() = _binding!!
+    private val handler = Handler(Looper.getMainLooper())
+    private val refresh = object : Runnable {
+        override fun run() {
+            if (_binding != null) {
+                updateUi()
+                handler.postDelayed(this, 5_000)
+            }
+        }
+    }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentDashboardBinding.inflate(inflater, container, false)
         return binding.root
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        updateUi()
+    override fun onResume() {
+        super.onResume()
+        handler.post(refresh)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(refresh)
+        super.onPause()
     }
 
     fun updateUi() {
         val context = context ?: return
         val prefs = AppPreferences(context)
-        val networkChecker = AndroidNetworkConstraintChecker(context)
-        val engineManager = TorrentEngineManager(prefs, networkChecker)
-
-        val torrents = engineManager.getManagedTorrentsList()
-
-        val totalUploaded = torrents.sumOf { it.uploadedBytes }
-        val totalDownloaded = torrents.sumOf { it.downloadedBytes }
-        val totalSize = torrents.sumOf { it.sizeBytes }
-
-        val globalRatio = if (totalDownloaded > 0) {
-            totalUploaded.toDouble() / totalDownloaded.toDouble()
-        } else if (totalUploaded > 0) {
-            100.0
-        } else {
-            0.0
+        val torrents = prefs.getSavedTorrents()
+        val uploaded = torrents.sumOf { it.uploadedBytes }
+        val downloaded = torrents.sumOf { it.downloadedBytes }
+        val ratio = if (downloaded > 0) uploaded.toDouble() / downloaded else if (uploaded > 0) 100.0 else 0.0
+        binding.tvGlobalRatio.text = String.format(Locale.US, "%.2f", ratio)
+        binding.tvUploaded.text = String.format(Locale.US, "Uploaded: %.1f MB", uploaded / 1048576.0)
+        binding.tvDownloaded.text = String.format(Locale.US, "Downloaded: %.1f MB", downloaded / 1048576.0)
+        val usedGb = torrents.sumOf { it.sizeBytes }.toDouble() / 1073741824.0
+        val limit = prefs.storageLimitGb
+        binding.pbStorage.progress = if (limit > 0) (usedGb / limit * 100).toInt().coerceIn(0, 100) else 0
+        binding.tvStorageStatus.text = String.format(Locale.US, "%.2f GB / %.1f GB Used", usedGb, limit)
+        val checker = AndroidNetworkConstraintChecker(context)
+        binding.tvWifiStatus.text = when {
+            checker.isWifiConnected() -> "Wi-Fi Status: Connected (Active)"
+            prefs.wifiOnly -> "Wi-Fi Status: Not Connected (Transfers Paused)"
+            else -> "Wi-Fi Status: Not Connected"
         }
-
-        binding.tvGlobalRatio.text = String.format(Locale.US, "%.2f", globalRatio)
-        binding.tvUploaded.text = "Uploaded: ${formatMb(totalUploaded)}"
-        binding.tvDownloaded.text = "Downloaded: ${formatMb(totalDownloaded)}"
-
-        val usedGb = totalSize.toDouble() / (1024.0 * 1024.0 * 1024.0)
-        val limitGb = prefs.storageLimitGb
-        val progress = if (limitGb > 0) ((usedGb / limitGb) * 100).toInt().coerceIn(0, 100) else 0
-
-        binding.pbStorage.progress = progress
-        binding.tvStorageStatus.text = String.format(Locale.US, "%.2f GB / %.1f GB Used", usedGb, limitGb)
-
-        val wifiConnected = networkChecker.isWifiConnected()
-        binding.tvWifiStatus.text = if (wifiConnected) {
-            "Wi-Fi Status: Connected (Active)"
-        } else {
-            "Wi-Fi Status: Not Connected (Transfers Paused)"
-        }
-    }
-
-    private fun formatMb(bytes: Long): String {
-        val mb = bytes.toDouble() / (1024.0 * 1024.0)
-        return String.format(Locale.US, "%.1f MB", mb)
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
     }
+}
+
+internal fun overallProgress(torrents: List<TorrentItem>): Int? {
+    val sized = torrents.filter { (it.wantedBytes ?: it.sizeBytes) > 0 }
+    if (sized.isEmpty()) return null
+    val total = sized.sumOf { (it.wantedBytes ?: it.sizeBytes).toDouble() }
+    val completed = sized.sumOf { it.completedBytes.coerceIn(0, it.wantedBytes ?: it.sizeBytes).toDouble() }
+    return (completed / total * 100).toInt().coerceIn(0, 100)
 }

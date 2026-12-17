@@ -18,7 +18,8 @@ class StorageManager(
 
     fun evaluatePruning(
         newTorrent: TorrentItem,
-        existingTorrents: List<TorrentItem>
+        existingTorrents: List<TorrentItem>,
+        eligibleForEviction: (TorrentItem) -> Boolean = { true }
     ): PruneResult {
         if (newTorrent.sizeBytes > storageLimitBytes) {
             return PruneResult(
@@ -41,7 +42,7 @@ class StorageManager(
             )
         }
 
-        val evictionCandidates = existingTorrents.sortedWith(
+        val evictionCandidates = existingTorrents.filter(eligibleForEviction).sortedWith(
             compareBy<TorrentItem> { it.demandScore }.thenBy { it.addedTimestamp }
         )
 

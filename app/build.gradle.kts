@@ -18,6 +18,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (project.findProperty("integrationTest") == "true") {
+                applicationIdSuffix = ".integrationtest"
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -49,6 +54,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.gson)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("com.frostwire:jlibtorrent-android:2.1.2.1")
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

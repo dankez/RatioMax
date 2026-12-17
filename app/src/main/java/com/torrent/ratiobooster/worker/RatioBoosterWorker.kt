@@ -6,10 +6,10 @@ import androidx.work.WorkerParameters
 import com.torrent.ratiobooster.data.AppPreferences
 import com.torrent.ratiobooster.engine.TorrentEngineManager
 import com.torrent.ratiobooster.network.AndroidNetworkConstraintChecker
+import com.torrent.ratiobooster.rss.RssFeedFetcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 class RatioBoosterWorker(
     context: Context,
@@ -25,25 +25,23 @@ class RatioBoosterWorker(
         if (feedUrl.isBlank()) {
             return@withContext Result.success()
         }
+        val startedAt = System.currentTimeMillis()
+        if (!networkChecker.canTransferData(preferences.wifiOnly)) {
+            preferences.recordRssCheck(feedUrl, startedAt, false)
+            return@withContext Result.retry()
+        }
 
+        var fetched = false
         try {
-            val url = URL(feedUrl)
-            val connection = url.openConnection() as HttpURLConnection
-            connection.connectTimeout = 10000
-            connection.readTimeout = 10000
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-
-            val cookie = preferences.cookieHeader
-            if (cookie.isNotEmpty()) {
-                connection.setRequestProperty("Cookie", cookie)
-            }
-
-            connection.inputStream.use { inputStream ->
-                engineManager.syncFromRssInputStream(inputStream)
-            }
+            val candidates = RssFeedFetcher(applicationContext).fetch(preferences, feedUrl)
+            preferences.recordRssCheck(feedUrl, startedAt, true, candidates.size)
+            fetched = true
+            engineManager.processIncomingCandidates(candidates)
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            if (!fetched) preferences.recordRssCheck(feedUrl, startedAt, false)
             Result.retry()
         }
     }

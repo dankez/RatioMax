@@ -9,6 +9,10 @@
         android:icon="@android:drawable/ic_menu_sort_by_size"
         android:title="@string/title_torrents" />
     <item
+        android:id="@+id/nav_rss"
+        android:icon="@android:drawable/ic_menu_agenda"
+        android:title="@string/title_rss" />
+    <item
         android:id="@+id/nav_settings"
         android:icon="@android:drawable/ic_menu_preferences"
         android:title="@string/title_settings" />
