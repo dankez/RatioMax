@@ -114,8 +114,21 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean("prefer_series", true)
         set(value) { prefs.edit().putBoolean("prefer_series", value).apply() }
 
+    /** Ratio 10+ mode: only top-potential candidates, capped active torrents. */
+    var ratio10Enabled: Boolean
+        get() = prefs.getBoolean("ratio10_enabled", true)
+        set(value) { prefs.edit().putBoolean("ratio10_enabled", value).apply() }
+
+    var maxActiveTorrents: Int
+        get() = prefs.getInt("max_active_torrents", 5).coerceIn(1, 20)
+        set(value) { prefs.edit().putInt("max_active_torrents", value.coerceIn(1, 20)).apply() }
+
+    var minimumPotentialScore: Double
+        get() = prefs.getFloat("minimum_potential_score", 150.0f).toDouble()
+        set(value) { prefs.edit().putFloat("minimum_potential_score", value.coerceAtLeast(0.0).toFloat()).apply() }
+
     var targetRatio: Double
-        get() = prefs.getFloat("target_ratio", 1.5f).toDouble()
+        get() = prefs.getFloat("target_ratio", 10.0f).toDouble()
         set(value) { prefs.edit().putFloat("target_ratio", value.coerceAtLeast(0.0).toFloat()).apply() }
 
     var deleteAfterRatio: Boolean
@@ -127,6 +140,10 @@ class AppPreferences(context: Context) {
             .putBoolean("delete_after_ratio", deleteFiles).apply()
     }
 
+    /** In Ratio 10+ mode the goal is at least 10, even if an older setting was lower. */
+    val effectiveTargetRatio: Double
+        get() = if (ratio10Enabled) maxOf(targetRatio, 10.0) else targetRatio
+
     val downloadFilterConfig: DownloadFilterConfig
         get() = DownloadFilterConfig(
             enabled = autoDownloadEnabled,
@@ -137,7 +154,9 @@ class AppPreferences(context: Context) {
             excludeKeywords = commaSeparated(excludeKeywords),
             preferSeries = preferSeries,
             whitelistKeywords = commaSeparated(whitelistKeywords),
-            favoriteKeywords = commaSeparated(favoriteKeywords)
+            favoriteKeywords = commaSeparated(favoriteKeywords),
+            ratio10Enabled = ratio10Enabled,
+            minimumPotentialScore = minimumPotentialScore
         )
 
     private fun commaSeparated(value: String): List<String> =

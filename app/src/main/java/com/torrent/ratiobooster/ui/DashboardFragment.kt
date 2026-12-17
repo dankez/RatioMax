@@ -56,11 +56,23 @@ class DashboardFragment : Fragment() {
         binding.pbStorage.progress = if (limit > 0) (usedGb / limit * 100).toInt().coerceIn(0, 100) else 0
         binding.tvStorageStatus.text = String.format(Locale.US, "%.2f GB / %.1f GB Used", usedGb, limit)
         val checker = AndroidNetworkConstraintChecker(context)
-        binding.tvWifiStatus.text = when {
+        val wifiText = when {
             checker.isWifiConnected() -> "Wi-Fi Status: Connected (Active)"
             prefs.wifiOnly -> "Wi-Fi Status: Not Connected (Transfers Paused)"
             else -> "Wi-Fi Status: Not Connected"
         }
+        val active = torrents.count {
+            !it.pausedByUser && it.state.name in setOf("QUEUED", "DOWNLOADING", "CHECKING", "SEEDING")
+        }
+        val top = torrents.maxByOrNull { it.demandScore }
+        val ratio10Text = if (prefs.ratio10Enabled) {
+            val topText = top?.let {
+                " • top potenciál ${String.format(Locale.US, "%.0f", it.demandScore)}" +
+                    if (it.freeleech) " (freeleech)" else ""
+            } ?: ""
+            "\nRatio 10+: zapnuté • aktívnych $active/${prefs.maxActiveTorrents} • cieľ ${String.format(Locale.US, "%.1f", prefs.effectiveTargetRatio)}$topText"
+        } else "\nRatio 10+: vypnuté"
+        binding.tvWifiStatus.text = wifiText + ratio10Text
     }
 
     override fun onDestroyView() {

@@ -68,6 +68,13 @@ class RssFeedParser {
                 val leechersStr = element.getElementsByTagName("leechers").item(0)?.textContent
                 val sizeStr = element.getElementsByTagName("size").item(0)?.textContent
                 val description = element.getElementsByTagName("description").item(0)?.textContent.orEmpty()
+                val categoryText = element.getElementsByTagName("category").item(0)?.textContent.orEmpty()
+                val freeleechText = element.getElementsByTagName("freeleech").item(0)?.textContent.orEmpty()
+                val freeleech = freeleechText.equals("true", true) || freeleechText == "1" ||
+                    listOf(title.orEmpty(), description, categoryText).any {
+                        it.contains("freeleech", true) || it.contains("free leech", true) ||
+                            it.contains("[FL]", true)
+                    }
                 val publishedText = element.getElementsByTagName("pubDate").item(0)?.textContent
                     ?: element.getElementsByTagName("published").item(0)?.textContent
                     ?: element.getElementsByTagName("updated").item(0)?.textContent
@@ -102,7 +109,8 @@ class RssFeedParser {
                             state = TorrentState.QUEUED,
                             feedSeeders = feedSeeders?.takeIf { it >= 0 },
                             feedLeechers = feedLeechers?.takeIf { it >= 0 },
-                            feedSizeBytes = sizeStr?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+                            feedSizeBytes = sizeStr?.trim()?.toLongOrNull()?.takeIf { it >= 0 },
+                            freeleech = freeleech
                         )
                     )
                 }

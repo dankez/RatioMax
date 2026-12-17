@@ -61,7 +61,8 @@ class TorrentEngineManager(
                 existing = existing,
                 candidates = scoredCandidates.filterNot { it.id in autoDeleted },
                 storageLimitGb = preferences.storageLimitGb,
-                autoPruneEnabled = preferences.autoPruneEnabled
+                autoPruneEnabled = preferences.autoPruneEnabled,
+                maxActiveTorrents = if (preferences.ratio10Enabled) preferences.maxActiveTorrents else Int.MAX_VALUE
             )
             added = result.addedCount
             pruned = result.prunedIds.size
@@ -101,7 +102,8 @@ internal fun mergeSmartIncomingTorrents(
     existing: List<TorrentItem>,
     candidates: List<TorrentItem>,
     storageLimitGb: Double,
-    autoPruneEnabled: Boolean
+    autoPruneEnabled: Boolean,
+    maxActiveTorrents: Int = Int.MAX_VALUE
 ): SmartMergeResult {
     var retained = existing
     val prunedIds = mutableSetOf<String>()
@@ -109,7 +111,14 @@ internal fun mergeSmartIncomingTorrents(
     var addedCount = 0
     val storage = StorageManager(storageLimitGb)
 
+    fun activeCount(items: List<TorrentItem>): Int = items.count {
+        !it.pausedByUser && it.deleteFilesRequest == null && it.state in setOf(
+            TorrentState.QUEUED, TorrentState.DOWNLOADING, TorrentState.CHECKING, TorrentState.SEEDING
+        )
+    }
+
     for (candidate in candidates) {
+        if (activeCount(retained) >= maxActiveTorrents) break
         if (!ids.add(candidate.id)) continue
 
         val readyCandidate = candidate.copy(

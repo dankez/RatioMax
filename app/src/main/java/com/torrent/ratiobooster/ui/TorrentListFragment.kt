@@ -282,7 +282,7 @@ class TorrentListFragment : Fragment() {
                         pausedByUser = paused,
                         ignoreRatioLimit = !paused && it.downloadedBytes > 0 &&
                             (it.wantedBytes ?: it.sizeBytes) > 0 && it.completedBytes >= (it.wantedBytes ?: it.sizeBytes) &&
-                            prefs.targetRatio > 0 && it.ratio >= prefs.targetRatio,
+                            prefs.effectiveTargetRatio > 0 && it.ratio >= prefs.effectiveTargetRatio,
                         downloadBytesPerSecond = 0,
                         uploadBytesPerSecond = 0,
                         state = if (paused) com.torrent.ratiobooster.model.TorrentState.PAUSED

@@ -247,6 +247,14 @@ class TorrentService : Service() {
                 .thenByDescending { SmartSeriesFilter.matches(it.title, filter.favoriteKeywords) }
                 .thenByDescending { it.demandScore }
         )
+        val allowedActiveIds: Set<String> = if (preferences.ratio10Enabled) {
+            orderedItems.filter {
+                !it.pausedByUser && it.deleteFilesRequest == null && it.recheckRequest == null &&
+                    it.state != TorrentState.ERROR && it.state != TorrentState.COMPLETED
+            }.take(preferences.maxActiveTorrents).mapTo(mutableSetOf()) { it.id }
+        } else {
+            orderedItems.mapTo(mutableSetOf()) { it.id }
+        }
         for (item in orderedItems) {
             if (!checker.canTransferData(preferences.wifiOnly) && item.deleteFilesRequest == null) {
                 session.pause()
@@ -273,6 +281,10 @@ class TorrentService : Service() {
                     if (old != null) continue
                 }
                 var info = infos[item.id]
+                if (info == null && item.id !in allowedActiveIds &&
+                    item.deleteFilesRequest == null && item.recheckRequest == null) {
+                    continue
+                }
                 if (info == null) {
                     if (deleting.isNotEmpty()) continue
                     if (item.pausedByUser && item.recheckRequest == null && item.deleteFilesRequest == null) continue
@@ -407,15 +419,15 @@ class TorrentService : Service() {
                 val downloaded = status.allTimeDownload()
                 val uploaded = status.allTimeUpload()
                 val targetReached = !latest.ignoreRatioLimit && downloaded > 0 &&
-                    preferences.targetRatio > 0 &&
-                    uploaded.toDouble() / downloaded.toDouble() >= preferences.targetRatio &&
+                    preferences.effectiveTargetRatio > 0 &&
+                    uploaded.toDouble() / downloaded.toDouble() >= preferences.effectiveTargetRatio &&
                     status.isFinished
                 if (targetReached && status.isSeeding && status.state() == TorrentStatus.State.SEEDING && error.value() == 0 &&
                     !latest.pausedByUser && !checking.containsKey(item.id) && preferences.deleteAfterRatio) {
                     var queued = false
                     preferences.updateTorrentsDurably { current ->
                         current.map {
-                            val ratioLimit = preferences.targetRatio
+                            val ratioLimit = preferences.effectiveTargetRatio
                             if (it.id == item.id && it.deleteFilesRequest == null && it.recheckRequest == null &&
                                 it.retryRequest == null && !it.pausedByUser && !it.ignoreRatioLimit &&
                                 preferences.deleteAfterRatio && ratioLimit > 0 &&
@@ -439,7 +451,8 @@ class TorrentService : Service() {
                         if (it.announceRequest == latest.announceRequest) it.copy(announceRequest = null) else it
                     }
                 }
-                if (latest.pausedByUser && !checking.containsKey(item.id)) {
+                if ((latest.pausedByUser || item.id !in allowedActiveIds) &&
+                    latest.deleteFilesRequest == null && !checking.containsKey(item.id)) {
                     handle.unsetFlags(TorrentFlags.AUTO_MANAGED)
                     if (!paused) handle.pause()
                 } else if (paused && error.value() == 0 && (!targetReached || checking.containsKey(item.id))) {

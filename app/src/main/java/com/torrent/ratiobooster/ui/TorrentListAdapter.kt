@@ -38,7 +38,10 @@ class TorrentListAdapter(
             binding.pbTorrentProgress.progress = torrent.progressPercent.toInt()
             binding.tvTorrentProgress.text = if (torrent.sizeBytes > 0) "${torrent.progressPercent.toInt()}%" else "—"
             binding.tvTorrentPeers.text = "S: ${torrent.seeders} | L: ${torrent.leechers}"
-            binding.tvTorrentDemand.text = String.format(Locale.US, "Demand: %.1f", torrent.demandScore)
+            binding.tvTorrentDemand.text = String.format(
+                Locale.US, "Potenciál: %.1f%s", torrent.demandScore,
+                if (torrent.freeleech) " • FREELEECH" else ""
+            )
             binding.tvTorrentSize.text = String.format(Locale.US, "Size: %.2f GB", torrent.sizeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
             binding.tvTorrentRatio.text = String.format(Locale.US, "Ratio: %.2f", torrent.ratio)
             val paused = torrent.pausedByUser || torrent.state == com.torrent.ratiobooster.model.TorrentState.PAUSED

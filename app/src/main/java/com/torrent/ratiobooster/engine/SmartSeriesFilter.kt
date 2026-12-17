@@ -12,7 +12,9 @@ data class DownloadFilterConfig(
     val excludeKeywords: List<String>,
     val preferSeries: Boolean,
     val whitelistKeywords: List<String> = emptyList(),
-    val favoriteKeywords: List<String> = emptyList()
+    val favoriteKeywords: List<String> = emptyList(),
+    val ratio10Enabled: Boolean = false,
+    val minimumPotentialScore: Double = 0.0
 )
 
 data class EpisodeInfo(
@@ -71,8 +73,13 @@ object SmartSeriesFilter {
                     )
                 )
             }
+            .filter { torrent ->
+                !config.ratio10Enabled || torrent.freeleech ||
+                    (torrent.leechers > 0 && torrent.demandScore >= config.minimumPotentialScore)
+            }
             .sortedWith(
-                compareByDescending<TorrentItem> { matches(it.title, whitelist) }
+                compareByDescending<TorrentItem> { if (config.ratio10Enabled) it.demandScore else 0.0 }
+                    .thenByDescending { matches(it.title, whitelist) }
                     .thenByDescending { matches(it.title, favorites) }
                     .thenByDescending { it.demandScore }
                     .thenByDescending { episodeInfo(it.title)?.sortKey ?: 0 }

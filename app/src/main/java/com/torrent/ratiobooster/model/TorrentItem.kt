@@ -49,7 +49,8 @@ data class TorrentItem(
     val usefulPeers: Int? = null,
     val chokedUsefulPeers: Int? = null,
     val diagnosticTime: Long? = null,
-    val storageError: String? = null
+    val storageError: String? = null,
+    val freeleech: Boolean = false
 ) {
     fun withTransferRates(download: Int, upload: Int): TorrentItem {
         val active = !pausedByUser && state in setOf(
