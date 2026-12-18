@@ -1,5 +1,7 @@
 package com.torrent.ratiobooster.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -32,7 +34,7 @@ class RssFragment : Fragment() {
     private var _binding: FragmentRssBinding? = null
     private val binding get() = _binding!!
     private var items: List<TorrentItem> = emptyList()
-    private val adapter = RssAdapter(::addTorrent)
+    private val adapter = RssAdapter(::addTorrent, ::openTrailer)
     private var loading = false
     private var lastError: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -151,6 +153,13 @@ class RssFragment : Fragment() {
             .show()
     }
 
+    private fun openTrailer(item: TorrentItem) {
+        val query = trailerSearchQuery(item.title)
+        val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
+        try { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        catch (_: Exception) { Toast.makeText(requireContext(), "YouTube sa nepodarilo otvoriť", Toast.LENGTH_SHORT).show() }
+    }
+
     override fun onDestroyView() {
         binding.rvRss.adapter = null
         _binding = null
@@ -161,7 +170,15 @@ class RssFragment : Fragment() {
 internal fun rssDisplayTitle(title: String): String =
     title.replace(Regex("""^\s*\[TORRENT]\s*""", RegexOption.IGNORE_CASE), "")
 
-private class RssAdapter(private val onClick: (TorrentItem) -> Unit) :
+internal fun trailerSearchQuery(title: String): String {
+    var q = rssDisplayTitle(title)
+    q = q.replace(Regex("""\bS\d{1,2}E\d{1,3}\b.*$""", RegexOption.IGNORE_CASE), "")
+    q = q.replace(Regex("""\b(2160p|1080p|720p|480p|4K|HDR|DV|WEB[- ]?DL|WEBRip|BluRay|BDRip|HDTV|x264|x265|HEVC|AV1|AAC|AC3|DTS|PROPER|REPACK|EXTENDED|UNRATED)\b.*$""", RegexOption.IGNORE_CASE), "")
+    q = q.replace(Regex("""[._\[\]()]"""), " ").replace(Regex("""\s+"""), " ").trim(' ', '-', '–')
+    return (q.ifBlank { rssDisplayTitle(title) } + " trailer").trim()
+}
+
+private class RssAdapter(private val onClick: (TorrentItem) -> Unit, private val onTrailer: (TorrentItem) -> Unit) :
     RecyclerView.Adapter<RssAdapter.ViewHolder>() {
     private var items: List<TorrentItem> = emptyList()
 
@@ -183,7 +200,9 @@ private class RssAdapter(private val onClick: (TorrentItem) -> Unit) :
         binding.tvRssLeechers.text = item.feedLeechers?.toString() ?: "—"
         binding.tvRssSize.text = item.feedSizeBytes?.let {
             String.format(Locale.US, "%.2f", it.toDouble() / (1024.0 * 1024.0 * 1024.0))
-        } ?: "—"
+        } ?: "▶"
+        binding.tvRssTrailer.setOnClickListener { onTrailer(item) }
+        if (item.feedSizeBytes == null) binding.tvRssSize.setOnClickListener { onTrailer(item) } else binding.tvRssSize.setOnClickListener(null)
         val colorAttr = if (position % 2 == 0) {
             com.google.android.material.R.attr.colorSurface
         } else {
@@ -193,7 +212,7 @@ private class RssAdapter(private val onClick: (TorrentItem) -> Unit) :
         binding.tvRssSeeders.contentDescription = "Seeders: ${item.feedSeeders ?: "unknown"}"
         binding.tvRssLeechers.contentDescription = "Leechers: ${item.feedLeechers ?: "unknown"}"
         binding.tvRssSize.contentDescription = if (item.feedSizeBytes == null) {
-            "Size unknown"
+            "YouTube trailer"
         } else {
             String.format(Locale.US, "Size: %.2f GB", item.feedSizeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
         }

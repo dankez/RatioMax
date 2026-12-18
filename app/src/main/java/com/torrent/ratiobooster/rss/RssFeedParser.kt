@@ -66,7 +66,9 @@ class RssFeedParser {
 
                 val seedersStr = element.getElementsByTagName("seeders").item(0)?.textContent
                 val leechersStr = element.getElementsByTagName("leechers").item(0)?.textContent
-                val sizeStr = element.getElementsByTagName("size").item(0)?.textContent
+                val sizeStr = listOf("size", "torrent:size", "contentLength", "length")
+                    .firstNotNullOfOrNull { element.getElementsByTagName(it).item(0)?.textContent }
+                    ?: element.getElementsByTagNameNS("*", "size").item(0)?.textContent
                 val description = element.getElementsByTagName("description").item(0)?.textContent.orEmpty()
                 val categoryText = element.getElementsByTagName("category").item(0)?.textContent.orEmpty()
                 val freeleechText = element.getElementsByTagName("freeleech").item(0)?.textContent.orEmpty()
@@ -82,7 +84,8 @@ class RssFeedParser {
 
                 val parsedSeeders = seedersStr?.toIntOrNull() ?: 1
                 val parsedLeechers = leechersStr?.toIntOrNull() ?: 0
-                val parsedSize = sizeBytes ?: sizeStr?.toLongOrNull() ?: (1024L * 1024L * 500L)
+                val feedSize = sizeBytes?.takeIf { it > 0 } ?: parseSizeBytes(sizeStr) ?: parseSizeBytes(description) ?: parseSizeBytes(title)
+                val parsedSize = feedSize ?: (1024L * 1024L * 500L)
 
                 val targetUrl = enclosureUrl ?: rawLink
                 val downloadUrl = transformToDownloadUrl(targetUrl)
@@ -109,7 +112,7 @@ class RssFeedParser {
                             state = TorrentState.QUEUED,
                             feedSeeders = feedSeeders?.takeIf { it >= 0 },
                             feedLeechers = feedLeechers?.takeIf { it >= 0 },
-                            feedSizeBytes = sizeStr?.trim()?.toLongOrNull()?.takeIf { it >= 0 },
+                            feedSizeBytes = feedSize,
                             freeleech = freeleech
                         )
                     )
@@ -189,6 +192,18 @@ class RssFeedParser {
             }
         }
         return null
+    }
+
+    private fun parseSizeBytes(value: String?): Long? {
+        if (value.isNullOrBlank()) return null
+        val text = value.replace("\u00A0", " ").trim()
+        text.replace(Regex("[^0-9]"), "").toLongOrNull()?.takeIf { text.all { it.isDigit() || it.isWhitespace() || it == '.' || it == ',' } && it > 0 }?.let { return it }
+        val m = Regex("""(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB|B)\b""", RegexOption.IGNORE_CASE).find(text) ?: return null
+        val amount = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+        val mult = when (m.groupValues[2].uppercase(Locale.ROOT)) {
+            "TB" -> 1024.0*1024*1024*1024; "GB" -> 1024.0*1024*1024; "MB" -> 1024.0*1024; "KB" -> 1024.0; else -> 1.0
+        }
+        return (amount * mult).toLong().takeIf { it > 0 }
     }
 
     private fun parseNumberPattern(text: String, keywords: List<String>): Int? {

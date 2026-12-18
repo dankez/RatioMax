@@ -39,6 +39,16 @@
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/tvRssTrailer"
+        android:layout_width="36dp"
+        android:layout_height="48dp"
+        android:gravity="center"
+        android:text="▶"
+        android:textColor="#FF0000"
+        android:textSize="18sp"
+        android:contentDescription="YouTube trailer" />
+
+    <TextView
         android:id="@+id/tvRssSize"
         android:layout_width="68dp"
         android:layout_height="wrap_content"
